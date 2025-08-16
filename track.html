@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Work Status Tracker — Your Company</title>
+  <meta name="description" content="Track your work status by entering a ticket ID. Data comes from a published Google Sheet CSV." />
+  <!-- PapaParse for CSV parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
+  <style>
+    :root{
+      --bg:#f4f6fb; --card:#ffffff; --muted:#6b7280; --text:#0f172a;
+      --brand:#2563eb; --radius:14px; --shadow: 0 8px 30px rgba(2,6,23,0.08);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;gap:16px;align-items:center;background:linear-gradient(90deg,#0f172a,#071033);padding:18px;border-radius:12px;color:#fff}
+    .logo{width:64px;height:64px;border-radius:10px;background:#fff;display:grid;place-items:center;overflow:hidden}
+    .logo img{width:100%;height:100%;object-fit:cover}
+    .brand h1{margin:0;font-size:1.25rem;letter-spacing:0.2px}
+    .brand p{margin:2px 0 0;color:rgba(255,255,255,0.8);font-size:0.95rem}
+
+    .grid{display:grid;gap:18px;margin-top:18px}
+    @media(min-width:900px){ .grid{grid-template-columns:2fr 1fr} }
+
+    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+    .card .pad{padding:18px}
+
+    /* Search area */
+    .search-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .search-input{flex:1;min-width:160px;background:#f8fafc;border:1px solid #e6edf6;padding:12px 14px;border-radius:12px;font-size:1rem}
+    .btn{background:linear-gradient(180deg,var(--brand),#1749c6);color:#fff;border:0;padding:12px 16px;border-radius:12px;font-weight:700;cursor:pointer}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .helper{color:var(--muted);font-size:0.95rem;margin-top:10px}
+
+    .result{display:none;padding:18px;border-top:1px dashed #eef2ff}
+    .kv{display:grid;grid-template-columns:160px 1fr;gap:8px 14px}
+    .k{color:var(--muted);font-weight:600}
+    .v{font-weight:700}
+
+    .status{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:800}
+    .status.ok{background:rgba(34,197,94,0.12);color:#047857;border:1px solid rgba(34,197,94,0.2)}
+    .status.warn{background:rgba(245,158,11,0.12);color:#92400e;border:1px solid rgba(245,158,11,0.2)}
+    .status.danger{background:rgba(239,68,68,0.12);color:#991b1b;border:1px solid rgba(239,68,68,0.2)}
+    .status.neutral{background:rgba(99,102,241,0.12);color:#3730a3;border:1px solid rgba(99,102,241,0.2)}
+
+    .error{display:none;background:rgba(254,226,226,0.9);color:#b91c1c;padding:10px;border-radius:8px;margin-top:12px}
+    .loading{display:none;color:var(--muted);margin-top:12px}
+
+    aside .pad p{color:var(--muted);margin:0 0 12px}
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:0.92rem}
+    code{background:#eef2ff;padding:2px 6px;border-radius:6px;font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo" title="Company logo">
+        <!-- replace with your logo file -->
+        <img src="img/flplogo.jpeg" alt="">
+      </div>
+      <div class="brand">
+        <h1>FLP Financial Solutions Pvt. Ltd.</h1>
+        <p>Simplifying Refunds • Securing Trust </p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: Tracker -->
+      <section class="card">
+        <div class="pad">
+          <h2 style="margin:0 0 6px">Track your work status</h2>
+          <p class="helper">Enter your Ticket ID (exactly as provided). Example: <code>CG-566543</code></p>
+
+          <form id="searchForm" class="search-row" onsubmit="return false;">
+            <input id="ticketInput" class="search-input" placeholder="Enter Ticket ID" autocomplete="off" />
+            <button id="searchBtn" class="btn" type="button">Search</button>
+          </form>
+
+          <div id="loading" class="loading">Fetching latest data…</div>
+          <div id="error" class="error"></div>
+
+          <div id="resultCard" class="result">
+            <div id="result"></div>
+          </div>
+
+          <p class="helper">Tip: share direct links like <code>?ticket=CG-566543</code> to auto-search.</p>
+        </div>
+      </section>
+
+      <!-- RIGHT: About / Services -->
+      <aside class="card">
+        <div class="pad">
+          
+           <h3 style="margin-top:0">About Us</h3>
+                   <h4>At FLP Financial Solutions,</h4><p>We specialize in assisting customers with secure and hassle-free refund processes for products purchased from Forever Living Products. Our mission is to provide transparent, reliable, and professional support to ensure that every client receives their rightful refund without unnecessary delays.</p>
+
+          <h3>Services</h3>
+          <ul style="color:var(--muted);margin-top:6px">
+            <li>Refund Assistance</li>
+            <li>Courier Support</li>
+            <li>Personal Details Correction</li>
+        </ul>
+
+          <h3 style="margin-top:12px">Support</h3>
+          <p style="margin-bottom:0;color:var(--muted)">WhatsApp: <a href="https://wa.me/7779818965"
+                            target="_blank" rel="noopener">+91 7779818965</a><br>Email: <a
+                            href="mailto:noreply.flpfs@gmail.com">noreply.flpfs@gmail.com</a></p>
+        </div>
+      </aside>
+    </div>
+
+    <footer>© <span id="year"></span> FLP Financial Solutions Pvt. Ltd. — All rights reserved.</footer>
+  </div>
+
+  <script>
+  // ====== CONFIG: set this to your published Google Sheet CSV URL ======
+  // Example CSV publish link:
+  // https://docs.google.com/spreadsheets/d/e/2PACX-.../pub?gid=0&single=true&output=csv
+  const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQU0hauEL-Cxaq8aCyQwn84SlUaM-N4ADNulsCJe4bu7Wm5HaaMDrEy3Izd0EOurbx5llU6UtPuKHUQ/pub?output=csv";
+  // ==================================================================
+
+  const $ = id => document.getElementById(id);
+  const ticketInput = $("ticketInput");
+  const searchBtn = $("searchBtn");
+  const loadingEl = $("loading");
+  const errorEl = $("error");
+  const resultCard = $("resultCard");
+  const resultEl = $("result");
+  const yearEl = $("year");
+  yearEl.textContent = new Date().getFullYear();
+
+  // canonical keys we expect (normalized)
+  const KEYS = {
+    name: ["name","customername"],
+    number: ["number","mobilenumber","mobile","phone","phonenumber"],
+    email: ["email","emailid","mail"],
+    fboid: ["fboid","fboidnumber","fbo","fboid","fboi'd","fboid's"],
+    ticketid: ["ticketid","ticket","ticketno","ticketnumber","ticketi'd","ticketidnumber"],
+    workstatus: ["workstatus","status","workstatusnotes"],
+    lastupdated: ["lastupdatedon","lastupdated","updatedon","modified","lastupdated"]
+  };
+
+  // normalize a header: lowercase, remove non-alphanumeric
+  function normalizeHeader(h){ return String(h||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
+
+  // choose best header name from CSV headers for each key
+  function detectHeaders(csvHeaders){
+    const map = {};
+    const normalized = csvHeaders.map(h => normalizeHeader(h));
+    function find(candidates){
+      for(const c of candidates){
+        const nc = c.toLowerCase().replace(/[^a-z0-9]/g,"");
+        const idx = normalized.indexOf(nc);
+        if(idx !== -1) return csvHeaders[idx];
+      }
+      // fuzzy: check if header contains candidate as substring
+      for(const h of csvHeaders){
+        const nh = normalizeHeader(h);
+        for(const c of candidates){
+          const nc = c.toLowerCase().replace(/[^a-z0-9]/g,"");
+          if(nh.includes(nc)) return h;
+        }
+      }
+      return null;
+    }
+
+    for(const k of Object.keys(KEYS)){
+      map[k] = find(KEYS[k]); // actual header label or null
+    }
+    return map;
+  }
+
+  // build status class
+  function statusClass(text){
+    const t = String(text||"").toLowerCase();
+    if(/completed|resolved|delivered|done|success/.test(t)) return "ok";
+    if(/pending|inprogress|processing|open|underreview/.test(t)) return "warn";
+    if(/failed|rejected|cancelled|canceled|issue|error/.test(t)) return "danger";
+    return "neutral";
+  }
+
+  // escape basic HTML to avoid injection
+  function esc(s){ return String(s || "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;"); }
+
+  // fetch & parse CSV (PapaParse)
+  async function fetchCSV(){
+    if(!CSV_URL || CSV_URL.startsWith("PASTE_")) throw new Error("Set CSV_URL to your published Google Sheet CSV link in the script.");
+    showLoading(true);
+    try{
+      // add timestamp to avoid stale caches
+      const url = CSV_URL + (CSV_URL.includes("?") ? "&" : "?") + "_ts=" + Date.now();
+      return await new Promise((res,rej) => {
+        Papa.parse(url, { download: true, header: true, skipEmptyLines: true,
+          complete: results => res(results),
+          error: err => rej(err)
+        });
+      });
+    }finally{ showLoading(false); }
+  }
+
+  // render row object (object keys are column headers)
+  function renderRow(row, detectedHeaders, searchedId){
+    const get = (key) => {
+      const h = detectedHeaders[key];
+      if(!h) return "Not Available";
+      return row[h] !== undefined && row[h] !== null && String(row[h]).trim() !== "" ? row[h] : "Not Available";
+    };
+
+    const ticket = get("ticketid") || searchedId || "";
+    const statusText = get("workstatus");
+    const pill = statusClass(statusText);
+
+    resultEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+        <div>
+          <h3 style="margin:0">Ticket: <span style="opacity:.95">${esc(ticket)}</span></h3>
+          <div style="color:var(--muted);font-size:0.95rem;margin-top:6px">If details are incorrect, contact support with your ticket ID.</div>
+        </div>
+        <div><span class="status ${pill}">${esc(statusText)}</span></div>
+      </div>
+      <div class="kv">
+        <div class="k">Name</div><div class="v">${esc(get("name"))}</div>
+        <div class="k">Mobile</div><div class="v">${esc(get("number"))}</div>
+        <div class="k">Email</div><div class="v">${esc(get("email"))}</div>
+        <div class="k">FBO ID</div><div class="v">${esc(get("fboid"))}</div>                   
+        <div class="k">Work Status</div><div class="v">${esc(get("workstatus"))}</div>
+        <div class="k">Last Updated</div><div class="v">${esc(get("lastupdated"))}</div>
+      </div>
+    `;
+    resultCard.style.display = "block";
+  }
+
+  function showError(msg){
+    errorEl.textContent = msg;
+    errorEl.style.display = "block";
+  }
+  function clearError(){ errorEl.textContent = ""; errorEl.style.display = "none"; }
+  function showLoading(flag){ loadingEl.style.display = flag ? "block" : "none"; }
+
+  // cache
+  let CACHE = null;
+  let DETECTED = null;
+  let INDEX = null;
+
+  async function ensureData(){
+    if(CACHE) return;
+    try{
+      const parsed = await fetchCSV(); // PapaParse result: {data: [...], meta: {...}}
+      if(!parsed || !parsed.meta || !parsed.data) throw new Error("Invalid CSV structure.");
+      const rows = parsed.data;
+      if(rows.length === 0) throw new Error("CSV has no data rows.");
+      const headers = parsed.meta.fields; // array of header names
+      DETECTED = detectHeaders(headers);
+      // build index by ticket id normalized
+      INDEX = new Map();
+      for(const r of rows){
+        const tidHeader = DETECTED.ticketid;
+        if(!tidHeader) continue;
+        const tid = String(r[tidHeader] || "").trim();
+        if(tid) INDEX.set(tid.toLowerCase(), r);
+      }
+      CACHE = { rows, headers };
+    }catch(err){
+      console.error(err);
+      throw err;
+    }
+  }
+
+  async function search(ticketId){
+    clearError();
+    resultCard.style.display = "none";
+    resultEl.innerHTML = "";
+    if(!ticketId || !ticketId.trim()){ showError("Please enter a Ticket ID."); return; }
+    try{
+      await ensureData();
+    }catch(err){
+      showError(err.message || "Failed to load sheet. Check CSV_URL and that the sheet is published.");
+      return;
+    }
+
+    const key = ticketId.trim().toLowerCase();
+    const found = INDEX.get(key);
+    if(!found){
+      resultCard.style.display = "block";
+      resultEl.innerHTML = `<div style="color:var(--muted)">No record found for Ticket ID <strong>${esc(ticketId)}</strong>. Please verify the ID and try again.</div>`;
+      return;
+    }
+    renderRow(found, DETECTED, ticketId);
+  }
+
+  // UI wiring
+  searchBtn.addEventListener("click", () => search(ticketInput.value));
+  ticketInput.addEventListener("keydown", (e) => { if(e.key === "Enter") search(ticketInput.value); });
+
+  // auto-search from ?ticket=...
+  window.addEventListener("DOMContentLoaded", () => {
+    const params = new URLSearchParams(location.search);
+    const t = params.get("ticket");
+    if(t){ ticketInput.value = t; search(t); }
+  });
+
+  // Expose for debugging from console if needed
+  window.__ticketTracker = { ensureData, search };
+  </script>
+</body>
+</html>
